@@ -69,6 +69,16 @@ public:
 
     Q_INVOKABLE static QStringList getAvailableInterfaces();
 
+    Q_INVOKABLE static void dumpMeasures();
+    Q_INVOKABLE static bool isDebugMode()
+    {
+#ifdef NDEBUG
+        return false;
+#else
+        return true;
+#endif
+    }
+
 private:
     /// Transport retained for the active server connection, when created.
     NetworkLink *m_networkLink = nullptr;

@@ -26,8 +26,16 @@ EasyPage {
         onClicked: infoDialog.open()
     }
 
-    InformationDialog {
-        id: infoDialog
+    headerBar.leftContent: EasyButton {
+        display: AbstractButton.IconOnly
+        icon.source: "qrc:/assets/measure.svg"
+
+        height: headerBar.centerHeight
+        width: headerBar.centerHeight
+
+        visible: isDebugMode()
+
+        onClicked: dumpMeasures()
     }
 
     content: ColumnLayout {
@@ -95,5 +103,9 @@ EasyPage {
                 onClicked: root.keysViewNeeded()
             }
         }
+    }
+
+    InformationDialog {
+        id: infoDialog
     }
 }
