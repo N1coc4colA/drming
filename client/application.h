@@ -8,6 +8,7 @@
 #include "mdns.h"
 #include "networklink.h"
 #include "networkstatus.h"
+#include "screenbrightness.h"
 
 #include "models/servicesmodel.h"
 
@@ -65,6 +66,25 @@ public:
     Q_INVOKABLE ServicesModel *servicesModel()
     {
         return m_servicesModel ? m_servicesModel : m_servicesModel = new ServicesModel(this);
+    }
+    /// Returns an instance managing the screen brightness on the platform.
+    Q_INVOKABLE static ScreenBrightness *brightnessManager()
+    {
+        return ScreenBrightness::instance();
+    }
+
+    Q_INVOKABLE static QStringList getAvailableInterfaces();
+    /// Returns the current platform name for platform-specific QML behavior.
+    Q_INVOKABLE static QString getPlatformName();
+
+    Q_INVOKABLE static void dumpMeasures();
+    Q_INVOKABLE static bool isDebugMode()
+    {
+#ifdef NDEBUG
+        return false;
+#else
+        return true;
+#endif
     }
 
 private:

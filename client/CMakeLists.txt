@@ -62,13 +62,14 @@ set(DRMING_CLIENT_CORE_SOURCES
     ../settings.h
     ../helpers.h
 
-    application.h
+    application.h application.cpp
     fileprovider.h fileprovider.cpp
     imagedecoder.h imagedecoder.cpp
     mdns.h mdns.cpp
     networklink.h networklink.cpp
     networkstatus.h networkstatus.cpp
     palette.h palette.cpp
+    screenbrightness.h screenbrightness.cpp
 
     models/filesmodel.h
     models/filesmodel.cpp
@@ -180,19 +181,23 @@ qt_add_qml_module(drming_client
         qml/ServicesPage.qml
         qml/StreamPage.qml
 
-        qml/SearchBar.qml
         qml/ServicesList.qml
         qml/ServiceSelector.qml
+
+        qml/InformationDialog.qml
         qml/LoginDialog.qml
 
-        qml/HeaderBar.qml
-        qml/EasyButton.qml
         qml/EasyComboBox.qml
+        qml/EasyButton.qml
+        qml/NewButton.qml
+        qml/SearchBar.qml
+        qml/SideSlider.qml
+
+        qml/HeaderBar.qml
         qml/EasyDialog.qml
         qml/EasyListView.qml
         qml/EasyPage.qml
         qml/StandardPage.qml
-        qml/NewButton.qml
 
         qml/TapAnimation.qml
 

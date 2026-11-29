@@ -11,20 +11,26 @@ EasyPage {
     overlayHeaderBar: true
 
     property bool headerPointerInArea: false
+    property bool controlsVisible: true
+    property var bmanager: brightnessManager()
 
-    function showHeaderBar() {
-        headerBarVisible = true
-        hideHeaderBarTimer.restart()
+    headerBarVisible: root.controlsVisible
+
+    function showControls() {
+        root.controlsVisible = true
+        hideControlsTimer.restart()
     }
 
     Timer {
-        id: hideHeaderBarTimer
+        id: hideControlsTimer
         interval: 3000
         repeat: false
 
         onTriggered: {
             if (!root.headerPointerInArea) {
-                root.headerBarVisible = false
+                root.controlsVisible = false
+            } else {
+                hideControlsTimer.restart()
             }
         }
     }
@@ -44,25 +50,32 @@ EasyPage {
 
         MouseArea {
             id: headerHotZone
-
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
             height: root.headerBar.implicitHeight
 
             hoverEnabled: true
-            acceptedButtons: root.headerBarVisible ? Qt.NoButton : Qt.AllButtons
+            // Always accept clicks; let the handler decide what to do
+            acceptedButtons: Qt.AllButtons
 
-            onClicked: root.showHeaderBar()
+            onClicked: {
+                if (!root.controlsVisible) {
+                    root.controlsVisible = true
+                }
+                root.showControls()
+            }
             onEntered: {
                 root.headerPointerInArea = true
-                root.showHeaderBar()
+                if (!root.controlsVisible) {
+                    root.controlsVisible = true
+                }
+                root.showControls()
             }
             onExited: {
                 root.headerPointerInArea = false
-                hideHeaderBarTimer.restart()
+                root.showControls()
             }
-            onPressed: root.showHeaderBar()
         }
     }
 
@@ -76,12 +89,27 @@ EasyPage {
 
     onVisibleChanged: {
         if (root.visible) {
-            root.headerBarVisible = true
-            hideHeaderBarTimer.restart()
+            root.controlsVisible = true
+            hideControlsTimer.restart()
         } else {
-            hideHeaderBarTimer.stop()
+            hideControlsTimer.stop()
             root.headerPointerInArea = false
-            root.headerBarVisible = true
+            root.controlsVisible = true
+        }
+    }
+
+    SideSlider {
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.rightMargin: 10
+
+        backdropSource: root
+
+        value: root.bmanager.brightness
+
+        visible: root.controlsVisible && root.bmanager.available
+        onValueChangedByUser: function(newValue) {
+            root.bmanager.brightness = newValue
         }
     }
 }

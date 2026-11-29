@@ -4,6 +4,8 @@
 
 namespace Platform {
 
+AndroidUi *AndroidUi::m_instance = nullptr;
+
 AndroidUi::AndroidUi(QObject *parent)
     : QObject(parent)
 {
@@ -20,6 +22,21 @@ void AndroidUi::enterFullScreen()
 void AndroidUi::leaveFullScreen()
 {
     m_javaHelper.callMethod<void>("leaveFullScreen");
+}
+
+void AndroidUi::setBrightness(const float value)
+{
+    m_javaHelper.callMethod<void>("setBrightness", static_cast<jfloat>(value));
+}
+
+float AndroidUi::brightness() const
+{
+    return m_javaHelper.callMethod<jfloat>("getBrightness");
+}
+
+void AndroidUi::notifyBrightnessChanged(const float value)
+{
+    Q_EMIT brightnessChanged(value);
 }
 
 } // namespace Platform

@@ -11,6 +11,7 @@
 #include "../../mdns.h"
 #include "../../networkstatus.h"
 
+#include "androidui.h"
 #include "fileprovider.h"
 
 namespace {
@@ -130,8 +131,16 @@ static void onFileSelected(
     }
 }
 
+static void onBrightnessChanged(const JNIEnv *env, const jclass clazz, const jfloat brightness)
+{
+    Q_UNUSED(env);
+    Q_UNUSED(clazz);
+
+    Platform::AndroidUi::instance()->notifyBrightnessChanged(brightness);
+}
+
+/// Wraps the File Provider Java helper for native access.
 template<>
-/// Wraps a Java helper for native access.
 class JavaProxy<Platform::FileProvider>
 {
     using T = Platform::FileProvider;
@@ -389,6 +398,36 @@ static bool registerNativeMethods_FileHelper(const QJniObject &m_javaHelper)
     return true;
 }
 
+/// Registers the JNI UI callback.
+static bool registerNativeMethods_AndroidUi(const QJniObject &m_javaHelper)
+{
+    const auto env = QJniEnvironment().jniEnv();
+    if (!env) {
+        return false;
+    }
+
+    // Get the class from the already-loaded object, not FindClass
+    const auto clazz = env->GetObjectClass(m_javaHelper.object<jobject>());
+    if (!clazz) {
+        return false;
+    }
+
+    const std::vector<JNINativeMethod> methods = {
+        { "nativeOnBrightnessChanged", "(F)V", reinterpret_cast<void *>(onBrightnessChanged) }
+    };
+    const auto regResult = env->RegisterNatives(clazz, methods.data(), static_cast<jint>(methods.size()));
+    if (regResult != 0) {
+        qWarning() << "Failed to register native methods for AndroidUi:" << regResult;
+        env->DeleteLocalRef(clazz);
+        return false;
+    }
+
+    qDebug() << "Registered native methods for AndroidUi";
+    env->DeleteLocalRef(clazz);
+
+    return true;
+}
+
 bool createNativeObject_MdnsHelper(QJniObject &m_javaHelper)
 {
     if (m_javaHelper.isValid()) {
@@ -561,6 +600,12 @@ bool createNativeObject_AndroidUi(QJniObject &m_javaHelper)
 
     if (!m_javaHelper.isValid()) {
         qWarning() << "Failed to create AndroidUi instance";
+        return false;
+    }
+
+    // Register AFTER we have a live object, so GetObjectClass works
+    if (!registerNativeMethods_AndroidUi(m_javaHelper)) {
+        qWarning() << "Failed to register native methods";
         return false;
     }
 
