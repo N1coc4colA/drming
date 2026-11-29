@@ -69,6 +69,7 @@ set(DRMING_CLIENT_CORE_SOURCES
     networklink.h networklink.cpp
     networkstatus.h networkstatus.cpp
     palette.h palette.cpp
+    screenbrightness.h screenbrightness.cpp
 
     models/filesmodel.h
     models/filesmodel.cpp
