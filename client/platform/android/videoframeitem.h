@@ -74,7 +74,6 @@ private:
         quint64 receiveNs = 0;
     };
 
-    AndroidUi *m_aui = nullptr;
     /// Currently used decoder.
     VideoDecoder *m_decoder = nullptr;
 

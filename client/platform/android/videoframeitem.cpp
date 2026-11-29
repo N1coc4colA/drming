@@ -32,12 +32,11 @@ static QRectF fitKeepAspect(const QSizeF &itemSize, const QSizeF &imgSize)
 
 VideoFrameItem::VideoFrameItem(QQuickItem *parent)
     : QQuickItem(parent)
-    , m_aui(new AndroidUi(this))
 {
     setFlag(ItemHasContents, true);
 
     connect(this, &VideoFrameItem::visibleChanged, this, [this] {
-        isVisible() ? m_aui->enterFullScreen() : m_aui->leaveFullScreen();
+        isVisible() ? AndroidUi::instance()->enterFullScreen() : AndroidUi::instance()->leaveFullScreen();
     });
     // In VideoFrameItem's ctor, if m_decoder is set:
     connect(window(), &QQuickWindow::sceneGraphInvalidated, this, [this] {
