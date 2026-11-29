@@ -31,6 +31,18 @@ Window {
         initialItem: homeLoader.item
 
         anchors.fill: parent
+        focus: true
+
+        Keys.onReleased: (event) => {
+            const isBackKey = event.key === Qt.Key_Back
+                    || (getPlatformName() !== "android" && event.key === Qt.Key_Escape)
+            if (isBackKey && stackView.depth > 1) {
+                goBack()
+                event.accepted = true
+            } else {
+                console.log(event.key)
+            }
+        }
 
         Component {
             id: homeView
@@ -212,14 +224,6 @@ Window {
             networkLink().close()
             stackView.pop()
             errorDialog.open()
-        }
-    }
-
-    // [TODO] Could not attach Keys property to:  Main_QMLTYPE_0(0x1cf65ba0)  is not an Item
-    Keys.onReleased: (event) => {
-        if (event.key === Qt.Key_Back) {
-            goBack()
-            event.accepted = true
         }
     }
 }

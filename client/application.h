@@ -74,6 +74,8 @@ public:
     }
 
     Q_INVOKABLE static QStringList getAvailableInterfaces();
+    /// Returns the current platform name for platform-specific QML behavior.
+    Q_INVOKABLE static QString getPlatformName();
 
     Q_INVOKABLE static void dumpMeasures();
     Q_INVOKABLE static bool isDebugMode()
