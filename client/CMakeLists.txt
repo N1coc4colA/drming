@@ -191,6 +191,7 @@ qt_add_qml_module(drming_client
         qml/EasyButton.qml
         qml/NewButton.qml
         qml/SearchBar.qml
+        qml/SideSlider.qml
 
         qml/HeaderBar.qml
         qml/EasyDialog.qml
