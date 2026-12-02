@@ -1,5 +1,7 @@
 #include "X265Encoder.h"
 
+#include <QDebug>
+
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavutil/opt.h>
@@ -13,11 +15,35 @@ Registrar<LibAV::Encoder::Entry>::AutoRegister s_ffmpeg_x265_enc("libx265", &X26
 
 namespace X265 {
 
+bool checkOptionRetVal(const int val, const char *opt)
+{
+    switch (val) {
+    case AVERROR_OPTION_NOT_FOUND: {
+        qDebug() << "x265 - Option not found:" << opt;
+        break;
+    }
+    case AVERROR(ERANGE): {
+        qDebug() << "x265 - Value out of range for" << opt;
+        break;
+    }
+    case AVERROR(EINVAL): {
+        qDebug() << "x265 - Invalid value for" << opt;
+        break;
+    }
+    default: {
+        return true;
+    }
+    }
+
+    return false;
+}
+
 AVPixelFormat X265Encoder::setup(AVCodecContext *ctx)
 {
     if (!ctx) {
         return AV_PIX_FMT_YUV420P;
     }
+
     /*
      * Preset / tune:
      *
@@ -34,10 +60,15 @@ AVPixelFormat X265Encoder::setup(AVCodecContext *ctx)
      *   slices=1, lookahead-slices=0. Required for the encode step to
      *   fit inside the per-frame budget at 40+ fps.
      */
-    av_opt_set(ctx->priv_data, "preset", "fast", 0);
-    av_opt_set(ctx->priv_data, "tune", "zerolatency", 0);
-    av_opt_set(ctx->priv_data, "global_header", "1", 0);
-    av_opt_set_int(ctx->priv_data, "forced-idr", 1, 0);
+    if (!checkOptionRetVal(av_opt_set(ctx->priv_data, "preset", "fast", 0), "preset")) {
+        return AV_PIX_FMT_NONE;
+    }
+    if (!checkOptionRetVal(av_opt_set(ctx->priv_data, "tune", "zerolatency", 0), "tune")) {
+        return AV_PIX_FMT_NONE;
+    }
+    if (!checkOptionRetVal(av_opt_set_int(ctx->priv_data, "forced-idr", 1, 0), "forced-idr")) {
+        return AV_PIX_FMT_NONE;
+    }
 
     /*
      * The only three parameters we override on top of preset+tune:
@@ -61,17 +92,22 @@ AVPixelFormat X265Encoder::setup(AVCodecContext *ctx)
      * preset / tune defaults above and is intentionally left at those
      * values.
      */
-    av_opt_set(
-        ctx->priv_data,
-        "x265-params",
-        ("no-open-gop=1:"
-         "crf=22:"
-         "repeat-headers=1:"
-         "keyint="
-            + std::to_string(ctx->gop_size) + ":" + "min-keyint=" + std::to_string(ctx->gop_size) + ":")
-            .c_str(),
-        0
-    );
+    if (!checkOptionRetVal(
+            av_opt_set(
+                ctx->priv_data,
+                "x265-params",
+                ("no-open-gop=1:"
+                 "crf=22:"
+                 "repeat-headers=1:"
+                 "keyint="
+                    + std::to_string(ctx->gop_size) + ":" + "min-keyint=" + std::to_string(ctx->gop_size) + ":")
+                    .c_str(),
+                0
+            ),
+            "x265-params"
+        )) {
+        return AV_PIX_FMT_NONE;
+    }
 
     return AV_PIX_FMT_YUV420P;
 }
