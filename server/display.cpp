@@ -357,12 +357,9 @@ private:
 
         Q_UNUSED(pts);
 
-        QByteArray payload;
-        payload.reserve(static_cast<qsizetype>(size) + 4);
-        payload.append("\x00\x00\x00\x01", 4);
-        payload.append(reinterpret_cast<const char *>(data), static_cast<qsizetype>(size));
-
-        Packets::ServerStream stm{ .data = { { { std::move(payload) } } } };
+        Packets::ServerStream stm{
+            .data = { { { QByteArray(reinterpret_cast<const char *>(data), static_cast<qsizetype>(size)) } } }
+        };
 
         if (!sendData(Packets::Writer::generate(stm))) {
             /*
