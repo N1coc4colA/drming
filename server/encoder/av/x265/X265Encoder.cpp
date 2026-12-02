@@ -66,6 +66,7 @@ AVPixelFormat X265Encoder::setup(AVCodecContext *ctx)
         "x265-params",
         ("no-open-gop=1:"
          "crf=22:"
+         "repeat-headers=1:"
          "keyint="
             + std::to_string(ctx->gop_size) + ":" + "min-keyint=" + std::to_string(ctx->gop_size) + ":")
             .c_str(),
