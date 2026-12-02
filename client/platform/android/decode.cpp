@@ -115,6 +115,16 @@ VideoDecoder::~VideoDecoder()
 
 bool VideoDecoder::init(const int width, const int height)
 {
+    const auto ret = init_core(width, height);
+    if (!ret) {
+        release();
+    }
+
+    return ret;
+}
+
+bool VideoDecoder::init_core(const int width, const int height)
+{
     std::lock_guard lock(m_codecMutex);
 
     if (m_initialized) {
@@ -389,7 +399,6 @@ VideoDecoder::RetWithIdr VideoDecoder::decode_locked(const uint8_t *data, const 
         m_needResync = true;
         qDebug() << "Resync required.";
         AMediaCodec_flush(m_codec);
-        m_framesInReader = 0;
         needsIdr = true;
     }
 
@@ -477,13 +486,7 @@ VideoDecoder::decode_frame_locked(const uint8_t *data, const size_t size, const 
         const auto outIdx = AMediaCodec_dequeueOutputBuffer(m_codec, &info, 0);
 
         if (outIdx >= 0) {
-            // render = true: hands the buffer to the ANativeWindow/AImageReader.
-            const bool render = m_framesInReader.load() < kImageReaderMaxImages - 1;
-            AMediaCodec_releaseOutputBuffer(m_codec, to_unsigned<size_t>(outIdx), render);
-            if (render) {
-                m_framesInReader.fetch_add(1);
-            }
-
+            AMediaCodec_releaseOutputBuffer(m_codec, to_unsigned<size_t>(outIdx), true);
             continue; // more than one frame may be ready
         }
         if (outIdx == AMEDIACODEC_INFO_TRY_AGAIN_LATER) {
@@ -539,6 +542,10 @@ bool VideoDecoder::consumeFrame()
 
     AImage *image = nullptr;
     auto status = AImageReader_acquireLatestImage(m_imageReader, &image);
+    if (m_telemetry) {
+        m_telemetry->setDecodeQueueDepth(0);
+    }
+
     switch (status) {
     case AMEDIA_OK:
         [[likely]]
@@ -567,11 +574,6 @@ bool VideoDecoder::consumeFrame()
         qWarning() << "Failed to get AHardwareBuffer from image";
         AImage_delete(image);
         return false;
-    }
-
-    m_framesInReader.fetch_sub(1);
-    if (m_telemetry) {
-        m_telemetry->setDecodeQueueDepth(m_framesInReader.load());
     }
 
     updateTextureFromHardwareBuffer(hardwareBuffer);
@@ -651,8 +653,10 @@ void VideoDecoder::updateTextureFromHardwareBuffer(AHardwareBuffer *buffer)
 
 void VideoDecoder::invalidateGLResources()
 {
+    std::lock_guard lock(m_codecMutex);
+
     m_oesTextureIds = {};
-    m_eglImageCache.clear();
+    destroyEglImageCache();
     m_textureIndex = 0;
 }
 

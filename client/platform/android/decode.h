@@ -65,6 +65,7 @@ public:
     }
 
     /// Initializes the decoder for the requested frame size.
+    /// Essentially calls init_core and performs cleanup on failure.
     bool init(int width = 0, int height = 0);
     /// Releases resources used by the decoder.
     void release();
@@ -136,8 +137,6 @@ private:
     size_t m_textureIndex = 0;
     int m_consecutiveTALs = 0;
 
-    std::atomic<quint8> m_framesInReader{ 0 };
-
     std::atomic<quint64> m_lastInputNs{ 0 };
     LatencyCallback m_latencyCallback{};
 
@@ -159,7 +158,7 @@ private:
     quint64 m_lastKeyframeRequestNs = 0;
 
     // AImageReader's maxImages. Must be >= 2 so the render thread always has a
-    // free buffer to acquire. The throttle in decode_frame uses this - 1.
+    // free buffer to acquire.
     static constexpr size_t kImageReaderMaxImages = 6; // must match AImageReader_new's maxImages
 
     // EGL image cache size. Each entry holds an AHardwareBuffer reference,
@@ -167,6 +166,9 @@ private:
     // strictly smaller than kImageReaderMaxImages so the reader is never
     // starved.
     static constexpr size_t kMaxCachedEglImages = 2;
+
+    /// Initializes the decoder for the requested frame size.
+    bool init_core(int width = 0, int height = 0);
 
     /// Submits encoded data while holding the codec lock.
     RetWithIdr decode_locked(const uint8_t *data, size_t size);
