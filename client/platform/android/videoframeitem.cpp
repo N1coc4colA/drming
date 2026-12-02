@@ -38,12 +38,27 @@ VideoFrameItem::VideoFrameItem(QQuickItem *parent)
     connect(this, &VideoFrameItem::visibleChanged, this, [this] {
         isVisible() ? AndroidUi::instance()->enterFullScreen() : AndroidUi::instance()->leaveFullScreen();
     });
-    // In VideoFrameItem's ctor, if m_decoder is set:
-    connect(window(), &QQuickWindow::sceneGraphInvalidated, this, [this] {
-        if (m_decoder) {
-            m_decoder->invalidateGLResources();
-        }
-    });
+}
+
+void VideoFrameItem::invalidateSceneGraph()
+{
+    if (m_decoder) {
+        m_decoder->invalidateGLResources();
+    }
+}
+
+void VideoFrameItem::releaseResources()
+{
+    if (m_decoder && window()) {
+        window()->scheduleRenderJob(
+            QRunnable::create([decoder = QPointer(m_decoder)] {
+                if (decoder) {
+                    decoder->invalidateGLResources();
+                }
+            }),
+            QQuickWindow::BeforeSynchronizingStage
+        );
+    }
 }
 
 void VideoFrameItem::setDecoder(VideoDecoder *decoder)

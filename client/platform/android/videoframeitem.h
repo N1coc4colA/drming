@@ -61,6 +61,10 @@ protected:
     QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *data) override;
     /// Requests a new frame presentation after a size change.
     void geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) override;
+    void releaseResources() override;
+
+protected Q_SLOTS:
+    void invalidateSceneGraph();
 
 private:
     /// Maximum number of presentation frames buffered in queue.

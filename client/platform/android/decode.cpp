@@ -655,7 +655,13 @@ void VideoDecoder::invalidateGLResources()
 {
     std::lock_guard lock(m_codecMutex);
 
-    m_oesTextureIds = {};
+    if (m_oesTextureIds.has_value()) {
+        if (eglGetCurrentContext() != EGL_NO_CONTEXT) {
+            glDeleteTextures(2, m_oesTextureIds->data());
+        }
+        m_oesTextureIds.reset();
+    }
+
     destroyEglImageCache();
     m_textureIndex = 0;
 }
