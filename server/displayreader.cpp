@@ -86,7 +86,8 @@ static QString drmDeviceForConnector(const QString &connectorName)
  * mapping is read-only. The buffer is owned by the caller; pair it with a
  * munmap() of the returned pointer.
  */
-static bool mapFramebuffer(void *&dataOut, const int drmFd, const uint32_t handle, const size_t size, const bool writable)
+static bool
+mapFramebuffer(void *&dataOut, const int drmFd, const uint32_t handle, const size_t size, const bool writable)
 {
     CTRACK;
 
@@ -153,6 +154,7 @@ void DisplayReader::teardown()
     }
     m_cursorBuffers.clear();
 
+    m_primaryPlanes.clear();
     m_cursorPlanes.clear();
 
     if (m_drmFd >= 0) {
@@ -161,7 +163,6 @@ void DisplayReader::teardown()
     }
 
     m_crtcId = 0;
-    m_crtc.reset();
     m_connectorPath.clear();
 }
 
@@ -244,12 +245,63 @@ bool DisplayReader::ensureInitialised()
         m_crtcId = encoder->crtc_id;
     }
 
+    discoverPrimaryPlanes();
     discoverCursorPlanes();
+
+    // Both plane kinds are required for the reader to be useful. If either
+    // enumeration came up empty, bail out and let the caller reinit later.
+    if (m_primaryPlanes.empty()) [[unlikely]] {
+        goto err;
+    }
+
     return true;
 
 err:
     teardown();
     return false;
+}
+
+void DisplayReader::discoverPrimaryPlanes()
+{
+    CTRACK;
+
+    const Drm::DrmPlaneResPtr planeRes(drmModeGetPlaneResources(m_drmFd));
+    if (!planeRes) {
+        return;
+    }
+
+    for (uint32_t i = 0; i < planeRes->count_planes; ++i) {
+        const auto planeId = planeRes->planes[i];
+
+        const Drm::DrmObjectPropsPtr props(drmModeObjectGetProperties(m_drmFd, planeId, DRM_MODE_OBJECT_PLANE));
+        if (!props) {
+            continue;
+        }
+
+        PrimaryPlaneInfo info;
+        info.plane_id = planeId;
+
+        bool isPrimary = false;
+        for (uint32_t j = 0; j < props->count_props; ++j) {
+            const Drm::DrmPropertyPtr prop(drmModeGetProperty(m_drmFd, props->props[j]));
+            if (!prop) {
+                continue;
+            }
+
+            const QLatin1String name(prop->name);
+            if (name == QLatin1String("type")) {
+                isPrimary = props->prop_values[j] == DRM_PLANE_TYPE_PRIMARY;
+            } else if (name == QLatin1String("FB_ID")) {
+                info.fbIdPropId = prop->prop_id;
+            } else if (name == QLatin1String("CRTC_ID")) {
+                info.crtcIdPropId = prop->prop_id;
+            }
+        }
+
+        if (isPrimary && info.fbIdPropId && info.crtcIdPropId) {
+            m_primaryPlanes.push_back(info);
+        }
+    }
 }
 
 void DisplayReader::discoverCursorPlanes()
@@ -262,18 +314,15 @@ void DisplayReader::discoverCursorPlanes()
     }
 
     for (uint32_t i = 0; i < planeRes->count_planes; ++i) {
-        const Drm::DrmPlanePtr plane(drmModeGetPlane(m_drmFd, planeRes->planes[i]));
-        if (!plane) {
-            continue;
-        }
+        const auto planeId = planeRes->planes[i];
 
-        const Drm::DrmObjectPropsPtr props(drmModeObjectGetProperties(m_drmFd, plane->plane_id, DRM_MODE_OBJECT_PLANE));
+        const Drm::DrmObjectPropsPtr props(drmModeObjectGetProperties(m_drmFd, planeId, DRM_MODE_OBJECT_PLANE));
         if (!props) {
             continue;
         }
 
         CursorPlaneInfo info;
-        info.plane_id = plane->plane_id;
+        info.plane_id = planeId;
 
         bool isCursor = false;
         for (uint32_t j = 0; j < props->count_props; ++j) {
@@ -284,8 +333,15 @@ void DisplayReader::discoverCursorPlanes()
 
             const QLatin1String name(prop->name);
             if (name == QLatin1String("type")) {
-                info.typePropId = prop->prop_id;
                 isCursor = props->prop_values[j] == DRM_PLANE_TYPE_CURSOR;
+            } else if (name == QLatin1String("FB_ID")) {
+                info.fbIdPropId = prop->prop_id;
+            } else if (name == QLatin1String("CRTC_ID")) {
+                info.crtcIdPropId = prop->prop_id;
+            } else if (name == QLatin1String("SRC_X")) {
+                info.srcXPropId = prop->prop_id;
+            } else if (name == QLatin1String("SRC_Y")) {
+                info.srcYPropId = prop->prop_id;
             } else if (name == QLatin1String("CRTC_X")) {
                 info.crtcXPropId = prop->prop_id;
             } else if (name == QLatin1String("CRTC_Y")) {
@@ -293,7 +349,8 @@ void DisplayReader::discoverCursorPlanes()
             }
         }
 
-        if (isCursor && info.typePropId && info.crtcXPropId && info.crtcYPropId) {
+        if (isCursor && info.fbIdPropId && info.crtcIdPropId && info.srcXPropId && info.srcYPropId && info.crtcXPropId
+            && info.crtcYPropId) {
             m_cursorPlanes.push_back(info);
         }
     }
@@ -309,12 +366,48 @@ bool DisplayReader::getVkmsFrameBuffer(VkmsFrameBuffer &fb)
         return false;
     }
 
-    m_crtc.reset(drmModeGetCrtc(m_drmFd, m_crtcId));
-    if (!m_crtc || !m_crtc->buffer_id) [[unlikely]] {
-        return false;
+    uint32_t bufferId = 0;
+
+    for (const auto &info : m_primaryPlanes) {
+        const Drm::DrmObjectPropsPtr props(drmModeObjectGetProperties(m_drmFd, info.plane_id, DRM_MODE_OBJECT_PLANE));
+        if (!props) {
+            continue;
+        }
+
+        // Property *IDs* are cached, so this is a pure integer scan.
+        uint64_t crtcId = 0;
+        uint64_t fbId = 0;
+        bool haveCrtc = false;
+        bool haveFb = false;
+
+        for (uint32_t j = 0; j < props->count_props; ++j) {
+            const auto propId = props->props[j];
+            if (propId == info.crtcIdPropId) {
+                crtcId = props->prop_values[j];
+                haveCrtc = true;
+            } else if (propId == info.fbIdPropId) {
+                fbId = props->prop_values[j];
+                haveFb = true;
+            }
+        }
+
+        if (!haveCrtc || !haveFb) {
+            continue;
+        }
+        if (crtcId != m_crtcId) {
+            continue;
+        }
+        if (fbId == 0) {
+            continue;
+        }
+
+        bufferId = static_cast<uint32_t>(fbId);
+        break;
     }
 
-    const uint32_t bufferId = m_crtc->buffer_id;
+    if (bufferId == 0) [[unlikely]] {
+        return false;
+    }
 
     auto it = m_primaryBuffers.find(bufferId);
     if (it == m_primaryBuffers.end()) {
@@ -381,38 +474,51 @@ bool DisplayReader::getCursorFrameBuffer(CursorFrameBuffer &cursor, const VkmsFr
     }
 
     for (const auto &info : m_cursorPlanes) {
-        const Drm::DrmPlanePtr plane(drmModeGetPlane(m_drmFd, info.plane_id));
-        if (!plane) {
-            continue;
-        }
-
-        if (plane->crtc_id != primary.crtc_id || plane->fb_id == 0) {
-            continue;
-        }
-
         const Drm::DrmObjectPropsPtr props(drmModeObjectGetProperties(m_drmFd, info.plane_id, DRM_MODE_OBJECT_PLANE));
         if (!props) {
             continue;
         }
 
         // Property *IDs* are cached, so this is a pure integer scan.
-        uint64_t type = 0, crtcX = 0, crtcY = 0;
+        uint64_t crtcId = 0;
+        uint64_t fbId = 0;
+        uint64_t crtcX = 0;
+        uint64_t crtcY = 0;
+        uint64_t srcX = 0;
+        uint64_t srcY = 0;
+        bool haveCrtc = false;
+        bool haveFb = false;
+
         for (uint32_t j = 0; j < props->count_props; ++j) {
             const auto propId = props->props[j];
-            if (propId == info.typePropId) {
-                type = props->prop_values[j];
+            if (propId == info.crtcIdPropId) {
+                crtcId = props->prop_values[j];
+                haveCrtc = true;
+            } else if (propId == info.fbIdPropId) {
+                fbId = props->prop_values[j];
+                haveFb = true;
             } else if (propId == info.crtcXPropId) {
                 crtcX = props->prop_values[j];
             } else if (propId == info.crtcYPropId) {
                 crtcY = props->prop_values[j];
+            } else if (propId == info.srcXPropId) {
+                srcX = props->prop_values[j];
+            } else if (propId == info.srcYPropId) {
+                srcY = props->prop_values[j];
             }
         }
 
-        if (type != DRM_PLANE_TYPE_CURSOR) {
+        if (!haveCrtc || !haveFb) {
+            continue;
+        }
+        if (crtcId != primary.crtc_id) {
+            continue;
+        }
+        if (fbId == 0) {
             continue;
         }
 
-        const uint32_t bufferId = plane->fb_id;
+        const auto bufferId = narrow<uint32_t>(fbId);
 
         auto it = m_cursorBuffers.find(bufferId);
         if (it == m_cursorBuffers.end()) {
@@ -426,7 +532,7 @@ bool DisplayReader::getCursorFrameBuffer(CursorFrameBuffer &cursor, const VkmsFr
             cc.height = mfb->height;
             cc.stride = mfb->pitches[0];
             cc.format = mfb->pixel_format;
-            cc.size = static_cast<size_t>(cc.stride) * cc.height;
+            cc.size = widen<size_t>(cc.stride) * cc.height;
 
             // Cursor buffers are never composited in-place, so always read-only.
             if (!Drm::mapFramebuffer(cc.data, m_drmFd, mfb->handles[0], cc.size, /*writable=*/false)) {
@@ -447,6 +553,12 @@ bool DisplayReader::getCursorFrameBuffer(CursorFrameBuffer &cursor, const VkmsFr
 
         const auto &cc = *it;
 
+        // SRC_X / SRC_Y are 16.16 fixed-point source offsets within the
+        // framebuffer. For a cursor that's almost always 0, but read them
+        // properly rather than relying on the legacy plane->x/plane->y.
+        const auto srcXi = narrow<int32_t>(srcX >> 16);
+        const auto srcYi = narrow<int32_t>(srcY >> 16);
+
         cursor.data = cc.data; // borrowed
         cursor.size = cc.size;
         cursor.buffer_fd = -1; // owned by cache
@@ -455,9 +567,8 @@ bool DisplayReader::getCursorFrameBuffer(CursorFrameBuffer &cursor, const VkmsFr
         cursor.height = cc.height;
         cursor.stride = cc.stride;
         cursor.format = cc.format;
-        // plane->x/y is the src offset within the cursor buffer (typically 0,0)
-        cursor.crtc_x = narrow<int32_t>(crtcX + plane->x);
-        cursor.crtc_y = narrow<int32_t>(crtcY + plane->y);
+        cursor.crtc_x = narrow<int32_t>(to_signed(crtcX) + srcXi);
+        cursor.crtc_y = narrow<int32_t>(to_signed(crtcY) + srcYi);
         return true;
     }
 

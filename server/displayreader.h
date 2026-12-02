@@ -116,6 +116,17 @@ private:
         bool writable = false;
     };
 
+    /// DRM property IDs identifying a primary plane on the CRTC.
+    struct PrimaryPlaneInfo
+    {
+        /// DRM plane ID.
+        uint32_t plane_id = 0;
+        /// DRM property ID for the framebuffer bound to this plane.
+        uint32_t fbIdPropId = 0;
+        /// DRM property ID for the CRTC this plane is bound to.
+        uint32_t crtcIdPropId = 0;
+    };
+
     /// Cached memory mapping and metadata for a cursor DRM plane.
     struct CachedCursor
     {
@@ -138,11 +149,17 @@ private:
     {
         /// DRM plane ID.
         uint32_t plane_id = 0;
-        /// DRM property ID for plane type.
-        uint32_t typePropId = 0;
-        /// DRM property ID for CRTC X coordinate.
+        /// DRM property ID for the framebuffer bound to this plane.
+        uint32_t fbIdPropId = 0;
+        /// DRM property ID for the CRTC this plane is bound to.
+        uint32_t crtcIdPropId = 0;
+        /// DRM property ID for the source rectangle X offset (16.16 fixed point).
+        uint32_t srcXPropId = 0;
+        /// DRM property ID for the source rectangle Y offset (16.16 fixed point).
+        uint32_t srcYPropId = 0;
+        /// DRM property ID for the destination CRTC X coordinate.
         uint32_t crtcXPropId = 0;
-        /// DRM property ID for CRTC Y coordinate.
+        /// DRM property ID for the destination CRTC Y coordinate.
         uint32_t crtcYPropId = 0;
     };
 
@@ -151,10 +168,12 @@ private:
     /// Maximum number of cursor buffer mappings retained in cache.
     static constexpr int kMaxCachedCursors = 4;
 
-    /// Initializes the DRM file descriptor, connector, CRTC, and cursor planes.
+    /// Initializes the DRM file descriptor, connector, CRTC, and planes.
     /// Returns false on failure.
     bool ensureInitialised();
-    /// Discovers cursor planes compatible with the active CRTC.
+    /// Discovers primary planes usable on the active CRTC.
+    void discoverPrimaryPlanes();
+    /// Discovers cursor planes usable on the active CRTC.
     void discoverCursorPlanes();
     void teardown();
 
@@ -170,14 +189,13 @@ private:
     /// Whether framebuffer mappings are requested with write permissions.
     bool m_writableMapping = false;
 
-    /// CRTC resource handle reused across capture frames.
-    Drm::DrmCrtcPtr m_crtc{};
-
     /// Cache of mapped primary framebuffers indexed by fb_id.
     QHash<uint32_t, CachedPrimary> m_primaryBuffers;
     /// Cache of mapped cursor framebuffers indexed by fb_id.
     QHash<uint32_t, CachedCursor> m_cursorBuffers;
 
+    /// List of primary planes associated with the active CRTC.
+    std::vector<PrimaryPlaneInfo> m_primaryPlanes;
     /// List of cursor planes associated with the active CRTC.
     std::vector<CursorPlaneInfo> m_cursorPlanes;
 };
