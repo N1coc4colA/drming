@@ -191,17 +191,23 @@ bool VideoDecoder::init_core(const int width, const int height)
     AMediaFormat_setInt32(m_format, AMEDIAFORMAT_KEY_HEIGHT, height);
     AMediaFormat_setInt32(m_format, AMEDIAFORMAT_KEY_PRIORITY, 0);
 
-    // Set CSD if available
-    if (m_csdReady) {
-        if (!m_vps.empty()) {
-            AMediaFormat_setBuffer(m_format, "csd-0", m_vps.data(), m_vps.size());
-        }
-        if (!m_sps.empty()) {
-            AMediaFormat_setBuffer(m_format, "csd-1", m_sps.data(), m_sps.size());
-        }
-        if (!m_pps.empty()) {
-            AMediaFormat_setBuffer(m_format, "csd-2", m_pps.data(), m_pps.size());
-        }
+    // Set CSD if available: HEVC expects VPS + SPS + PPS concatenated into "csd-0",
+    // each prefixed with a 4-byte Annex-B start code.
+    if (m_csdReady && !m_vps.empty() && !m_sps.empty() && !m_pps.empty()) {
+        std::vector<uint8_t> csd0;
+        csd0.reserve(12 + m_vps.size() + m_sps.size() + m_pps.size());
+
+        const auto appendNal = [&csd0](const std::vector<uint8_t> &nal) {
+            constexpr std::array<uint8_t, 4> startCode{ 0x00, 0x00, 0x00, 0x01 };
+            csd0.insert(csd0.end(), startCode.begin(), startCode.end());
+            csd0.insert(csd0.end(), nal.begin(), nal.end());
+        };
+
+        appendNal(m_vps);
+        appendNal(m_sps);
+        appendNal(m_pps);
+
+        AMediaFormat_setBuffer(m_format, "csd-0", csd0.data(), csd0.size());
     }
 
     // Configure MediaCodec with the ANativeWindow (surface)
