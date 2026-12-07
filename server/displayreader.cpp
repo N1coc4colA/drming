@@ -482,8 +482,8 @@ bool DisplayReader::getCursorFrameBuffer(CursorFrameBuffer &cursor, const VkmsFr
         // Property *IDs* are cached, so this is a pure integer scan.
         uint64_t crtcId = 0;
         uint64_t fbId = 0;
-        uint64_t crtcX = 0;
-        uint64_t crtcY = 0;
+        int64_t crtcX = 0;
+        int64_t crtcY = 0;
         uint64_t srcX = 0;
         uint64_t srcY = 0;
         bool haveCrtc = false;
@@ -498,9 +498,9 @@ bool DisplayReader::getCursorFrameBuffer(CursorFrameBuffer &cursor, const VkmsFr
                 fbId = props->prop_values[j];
                 haveFb = true;
             } else if (propId == info.crtcXPropId) {
-                crtcX = props->prop_values[j];
+                crtcX = std::bit_cast<int64_t>(props->prop_values[j]);
             } else if (propId == info.crtcYPropId) {
-                crtcY = props->prop_values[j];
+                crtcY = std::bit_cast<int64_t>(props->prop_values[j]);
             } else if (propId == info.srcXPropId) {
                 srcX = props->prop_values[j];
             } else if (propId == info.srcYPropId) {
@@ -556,8 +556,8 @@ bool DisplayReader::getCursorFrameBuffer(CursorFrameBuffer &cursor, const VkmsFr
         // SRC_X / SRC_Y are 16.16 fixed-point source offsets within the
         // framebuffer. For a cursor that's almost always 0, but read them
         // properly rather than relying on the legacy plane->x/plane->y.
-        const auto srcXi = narrow<int32_t>(srcX >> 16);
-        const auto srcYi = narrow<int32_t>(srcY >> 16);
+        const auto srcXi = narrow<uint32_t>(srcX >> 16);
+        const auto srcYi = narrow<uint32_t>(srcY >> 16);
 
         cursor.data = cc.data; // borrowed
         cursor.size = cc.size;
@@ -567,8 +567,8 @@ bool DisplayReader::getCursorFrameBuffer(CursorFrameBuffer &cursor, const VkmsFr
         cursor.height = cc.height;
         cursor.stride = cc.stride;
         cursor.format = cc.format;
-        cursor.crtc_x = narrow<int32_t>(to_signed(crtcX) + srcXi);
-        cursor.crtc_y = narrow<int32_t>(to_signed(crtcY) + srcYi);
+        cursor.crtc_x = crtcX + srcXi;
+        cursor.crtc_y = crtcY + srcYi;
         return true;
     }
 

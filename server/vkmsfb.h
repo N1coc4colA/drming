@@ -175,9 +175,9 @@ struct CursorFrameBuffer
     /// DRM FourCC pixel format.
     uint32_t format = 0;
     /// Cursor horizontal position on the CRTC.
-    int32_t crtc_x = 0;
+    int64_t crtc_x = 0;
     /// Cursor vertical position on the CRTC.
-    int32_t crtc_y = 0;
+    int64_t crtc_y = 0;
 };
 
 #endif // VKMSFB_H
