@@ -75,3 +75,383 @@ jobs:
         run: |
           cmake --build build/client --target test_socket --parallel
           ctest --test-dir build/client --output-on-failure
+
+  clang:
+    name: Clang (Linux ASan + UBSan)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install native dependencies and Clang
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            clang \
+            libavahi-client-dev \
+            libavcodec-dev \
+            libavformat-dev \
+            libavutil-dev \
+            libdrm-dev \
+            libswscale-dev \
+            ninja-build \
+            pkg-config
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.10.2
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          modules: qtshadertools
+          cache: true
+
+      - name: Configure server (Clang + ASan/UBSan)
+        env:
+          CC: clang
+          CXX: clang++
+        run: >
+          cmake -S server -B build/server -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DBUILD_TESTING=ON
+
+      - name: Build and run server tests (ASan + UBSan)
+        env:
+          ASAN_OPTIONS: detect_leaks=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          cmake --build build/server --parallel
+          ctest --test-dir build/server --output-on-failure
+
+      - name: Configure client (Linux Clang + ASan/UBSan)
+        env:
+          CC: clang
+          CXX: clang++
+        run: >
+          cmake -S client -B build/client -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DBUILD_TESTING=ON
+          -DANDROID_MULTI_MODE=OFF
+          -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all"
+          -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+
+      - name: Build and run client tests (Linux ASan + UBSan)
+        env:
+          QT_QPA_PLATFORM: offscreen
+          ASAN_OPTIONS: detect_leaks=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          cmake --build build/client --parallel
+          ctest --test-dir build/client --output-on-failure
+
+  clang-android:
+    name: Clang (Android arm64-v8a)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            git \
+            ninja-build
+
+      - name: Install Qt for Linux host
+        id: install-qt-linux
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.10.2
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          modules: qtshadertools
+          cache: true
+
+      - name: Install Qt for Android
+        id: install-qt-android
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.10.2
+          host: all_os
+          target: android
+          arch: android_arm64_v8a
+          modules: qtshadertools
+          set-env: false
+          cache: true
+
+      - name: Fetch Android OpenSSL
+        run: |
+          git clone --depth 1 https://github.com/KDAB/android_openssl.git "${{ runner.temp }}/android_openssl"
+
+      - name: Configure and build client (Android arm64-v8a)
+        run: |
+          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          export ANDROID_NDK_ROOT="${ANDROID_NDK_ROOT:-${ANDROID_NDK_HOME:-$ANDROID_NDK_LATEST_HOME}}"
+          "${{ steps.install-qt-android.outputs.qt-root-dir }}/bin/qt-cmake" \
+            -S client \
+            -B build/client-android \
+            -G Ninja \
+            -DQT_HOST_PATH="${{ steps.install-qt-linux.outputs.qt-root-dir }}" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-28 \
+            -DANDROID_MULTI_MODE=OFF \
+            -DANDROID_OPENSSL_DIR="${{ runner.temp }}/android_openssl/ssl_3"
+          cmake --build build/client-android --target drming_client --parallel
+
+  static-analysis:
+    name: Static Analysis (clang-tidy & cppcheck)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install native dependencies and analysis tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            clang \
+            clang-tidy \
+            cppcheck \
+            git \
+            libavahi-client-dev \
+            libavcodec-dev \
+            libavformat-dev \
+            libavutil-dev \
+            libdrm-dev \
+            libswscale-dev \
+            ninja-build \
+            pkg-config \
+            python3
+
+      - name: Install Qt for Linux host
+        id: install-qt-linux
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.10.2
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          modules: qtshadertools
+          cache: true
+
+      - name: Install Qt for Android
+        id: install-qt-android
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.10.2
+          host: all_os
+          target: android
+          arch: android_arm64_v8a
+          modules: qtshadertools
+          set-env: false
+          cache: true
+
+      - name: Fetch Android OpenSSL
+        run: |
+          git clone --depth 1 https://github.com/KDAB/android_openssl.git "${{ runner.temp }}/android_openssl"
+
+      - name: Configure and build Linux targets for compile databases
+        env:
+          CC: clang
+          CXX: clang++
+        run: |
+          cmake -S server -B build/server -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=ON \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          cmake -S client -B build/client-linux -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=ON \
+            -DANDROID_MULTI_MODE=OFF \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          cmake --build build/server --parallel
+          cmake --build build/client-linux --parallel
+
+      - name: Configure and build Android client for compile database
+        run: |
+          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          export ANDROID_NDK_ROOT="${ANDROID_NDK_ROOT:-${ANDROID_NDK_HOME:-$ANDROID_NDK_LATEST_HOME}}"
+          "${{ steps.install-qt-android.outputs.qt-root-dir }}/bin/qt-cmake" \
+            -S client \
+            -B build/client-android \
+            -G Ninja \
+            -DQT_HOST_PATH="${{ steps.install-qt-linux.outputs.qt-root-dir }}" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-28 \
+            -DANDROID_MULTI_MODE=OFF \
+            -DANDROID_OPENSSL_DIR="${{ runner.temp }}/android_openssl/ssl_3" \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          cmake --build build/client-android --target drming_client --parallel
+
+      - name: Filter project translation units
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          root = Path(os.environ["GITHUB_WORKSPACE"]).resolve()
+          excluded = ("/submodules/", "/build/", "_autogen/", "/.rcc/", "/qmlcache/")
+
+          for name in ("server", "client-linux", "client-android"):
+              db_path = Path(f"build/{name}/compile_commands.json")
+              entries = json.loads(db_path.read_text(encoding="utf-8"))
+              filtered = []
+              files = []
+              seen = set()
+              for entry in entries:
+                  fpath = Path(entry["file"]).resolve()
+                  fstr = fpath.as_posix()
+                  if not fstr.startswith(root.as_posix() + "/"):
+                      continue
+                  if any(part in fstr for part in excluded):
+                      continue
+                  filtered.append(entry)
+                  if fstr not in seen:
+                      seen.add(fstr)
+                      files.append(fstr)
+
+              out_dir = Path(f"build/analysis/{name}")
+              out_dir.mkdir(parents=True, exist_ok=True)
+              (out_dir / "compile_commands.json").write_text(
+                  json.dumps(filtered, indent=2), encoding="utf-8"
+              )
+              (out_dir / "files.txt").write_text(
+                  "\n".join(files) + ("\n" if files else ""), encoding="utf-8"
+              )
+              print(f"{name}: {len(files)} project translation units selected")
+          PY
+
+      - name: Run clang-tidy (C++ Core Guidelines, CERT, HICPP, UB)
+        continue-on-error: true
+        run: |
+          export ANDROID_NDK_ROOT="${ANDROID_NDK_ROOT:-${ANDROID_NDK_HOME:-$ANDROID_NDK_LATEST_HOME}}"
+          python3 - <<'PY'
+          import concurrent.futures
+          import os
+          import shutil
+          import subprocess
+          from pathlib import Path
+
+          ndk_root = os.environ.get("ANDROID_NDK_ROOT", "")
+          ndk_clang_tidy = Path(ndk_root) / "toolchains/llvm/prebuilt/linux-x86_64/bin/clang-tidy"
+          android_tidy_bin = str(ndk_clang_tidy) if ndk_clang_tidy.is_file() else "clang-tidy"
+          host_tidy_bin = shutil.which("clang-tidy") or "clang-tidy"
+
+          report_lines = []
+          failed_files = 0
+
+          def run_one(config: str, tidy_bin: str, compdb_dir: str, src: str):
+              proc = subprocess.run(
+                  [tidy_bin, "-p", compdb_dir, src],
+                  stdout=subprocess.PIPE,
+                  stderr=subprocess.STDOUT,
+                  text=True,
+              )
+              return config, src, proc.returncode, proc.stdout
+
+          jobs = []
+          configs = (
+              ("server", host_tidy_bin),
+              ("client-linux", host_tidy_bin),
+              ("client-android", android_tidy_bin),
+          )
+          for name, tidy_bin in configs:
+              compdb_dir = f"build/{name}"
+              files_path = Path(f"build/analysis/{name}/files.txt")
+              for line in files_path.read_text(encoding="utf-8").splitlines():
+                  if line.strip():
+                      jobs.append((name, tidy_bin, compdb_dir, line.strip()))
+
+          total_files = len(jobs)
+          with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 2) as pool:
+              for config, src, rc, out in pool.map(lambda args: run_one(*args), jobs):
+                  if out.strip():
+                      report_lines.append(f"=== [{config}] {src} ===\n{out.rstrip()}\n")
+                  if rc != 0:
+                      failed_files += 1
+
+          report = "\n".join(report_lines)
+          Path("build/analysis/clang-tidy-report.txt").write_text(report, encoding="utf-8")
+          if report:
+              print(report)
+
+          warning_count = sum(1 for line in report.splitlines() if ": warning: " in line)
+          error_count = sum(1 for line in report.splitlines() if ": error: " in line)
+          summary = (
+              f"### clang-tidy summary\n"
+              f"- Translation units analyzed: {total_files} (server, client-linux, client-android)\n"
+              f"- Warnings: {warning_count}\n"
+              f"- Errors: {error_count}\n"
+              f"- Files with non-zero exit: {failed_files}\n\n"
+          )
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+              fh.write(summary)
+          PY
+
+      - name: Run cppcheck
+        continue-on-error: true
+        run: |
+          {
+            for name in server client-linux client-android; do
+              echo "=== ${name} ==="
+              cppcheck \
+                --project="build/analysis/${name}/compile_commands.json" \
+                --enable=warning,style,performance,portability \
+                --std=c++20 \
+                --library=qt \
+                --inline-suppr \
+                --suppress=missingIncludeSystem \
+                --suppress=unmatchedSuppression \
+                --suppress="*:*submodules/*" \
+                --suppress="*:*_autogen/*" \
+                --suppress="*:*/build/*" \
+                --template='{file}:{line}:{column}: {severity}: {message} [{id}]' \
+                -j "$(nproc)" \
+                2>&1 || true
+              echo ""
+            done
+          } | tee build/analysis/cppcheck-report.txt
+
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          text = Path("build/analysis/cppcheck-report.txt").read_text(encoding="utf-8")
+          lines = text.splitlines()
+          counts = {
+              sev: sum(1 for l in lines if f": {sev}: " in l)
+              for sev in ("error", "warning", "style", "performance", "portability")
+          }
+          summary = (
+              "### cppcheck summary (server, client-linux, client-android)\n"
+              + "\n".join(f"- {k}: {v}" for k, v in counts.items())
+              + "\n\n"
+          )
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+              fh.write(summary)
+          PY
+
+      - name: Upload static analysis reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: static-analysis-reports
+          path: |
+            build/analysis/clang-tidy-report.txt
+            build/analysis/cppcheck-report.txt
+          if-no-files-found: warn
