@@ -21,7 +21,7 @@ bool nextAnnexBNal(const uint8_t *data, const size_t size, size_t &cursor, size_
         if (data[cursor] == 0x00 && data[cursor + 1] == 0x00) {
             const size_t startCodeSize = data[cursor + 2] == 0x01
                 ? 3
-                : (cursor + 3 < size && data[cursor + 2] == 0x00 && data[cursor + 3] == 0x01 ? 4 : 0);
+                : (data[cursor + 2] == 0x00 && data[cursor + 3] == 0x01 ? 4 : 0);
             if (startCodeSize != 0) {
                 nalStart = cursor + startCodeSize;
                 if (nalStart >= size) {
@@ -32,8 +32,7 @@ bool nextAnnexBNal(const uint8_t *data, const size_t size, size_t &cursor, size_
                 bool foundNext = false;
                 while (next + 3 < size) {
                     if (data[next] == 0x00 && data[next + 1] == 0x00
-                        && (data[next + 2] == 0x01
-                            || (next + 3 < size && data[next + 2] == 0x00 && data[next + 3] == 0x01))) {
+                        && (data[next + 2] == 0x01 || (data[next + 2] == 0x00 && data[next + 3] == 0x01))) {
                         foundNext = true;
                         break;
                     }

@@ -204,8 +204,8 @@ void NetworkLink::processPacket(const Packets::AudioSource &src)
     const auto addr = src.isV4.data ? QHostAddress(*reinterpret_cast<const quint32 *>(src.ip.data.constData()))
                                     : QHostAddress(*reinterpret_cast<const quint8 *>(src.ip.data.constData()));
 
-    const auto sock = m_alink.socket();
-    if (sock ? (sock->peerPort() != src.port.data || sock->peerAddress() != addr) : true) {
+    const auto &sock = m_alink.socket();
+    if (sock.peerPort() != src.port.data || sock.peerAddress() != addr) {
         m_waitedForAudioSource = true;
 
         m_alink.close();
@@ -221,8 +221,8 @@ void NetworkLink::processPacket(const Packets::VideoSource &src)
     const auto addr = src.isV4.data ? QHostAddress(*reinterpret_cast<const quint32 *>(src.ip.data.constData()))
                                     : QHostAddress(*reinterpret_cast<const quint8 *>(src.ip.data.constData()));
 
-    const auto sock = m_vlink.socket();
-    if (sock ? (sock->peerPort() != src.port.data || sock->peerAddress() != addr) : true) {
+    const auto &sock = m_vlink.socket();
+    if (sock.peerPort() != src.port.data || sock.peerAddress() != addr) {
         m_waitedForVideoSource = true;
 
         m_vlink.close();

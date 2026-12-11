@@ -334,8 +334,8 @@ void NetworkLink::processPacket(const Packets::AudioSource &src)
     m_lock.lock();
 
     QMetaObject::invokeMethod(m_alink, [this, addr, port] {
-        const auto sock = m_alink->socket();
-        if (sock ? (sock->peerPort() != port || sock->peerAddress() != addr) : true) {
+        const auto &sock = m_alink->socket();
+        if (sock.peerPort() != port || sock.peerAddress() != addr) {
             m_alink->close();
 
             const auto iface = QNetworkInterface::interfaceFromName(m_interfaceName);
@@ -375,8 +375,8 @@ void NetworkLink::processPacket(const Packets::VideoSource &src)
     m_lock.lock();
 
     QMetaObject::invokeMethod(m_vlink, [this, addr, port] {
-        const auto sock = m_vlink->socket();
-        if (sock ? (sock->peerPort() != port || sock->peerAddress() != addr) : true) {
+        const auto &sock = m_vlink->socket();
+        if (sock.peerPort() != port || sock.peerAddress() != addr) {
             m_vlink->close();
 
             const auto iface = QNetworkInterface::interfaceFromName(m_interfaceName);

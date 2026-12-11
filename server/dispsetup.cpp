@@ -1,5 +1,6 @@
 #include "dispsetup.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <filesystem>
@@ -73,10 +74,11 @@ bool isVkmsModuleLoaded()
 /// Checks whether VKMS support is enabled in the running kernel config.
 bool isVkmsConfigEnabled()
 {
-    for (const auto &name : { QString("/proc/config.gz"), QString("/boot/config-") + QSysInfo::kernelVersion() }) {
+    const auto paths = { QString("/proc/config.gz"), QString("/boot/config-") + QSysInfo::kernelVersion() };
+    return std::ranges::any_of(paths, [](const QString &name) -> bool {
         QFile f(name);
         if (!f.open(QIODevice::ReadOnly)) {
-            continue;
+            return false;
         }
 
         auto data = f.readAll();
@@ -87,9 +89,9 @@ bool isVkmsConfigEnabled()
         if (data.contains("CONFIG_DRM_VKMS=y") || data.contains("CONFIG_DRM_VKMS=m")) {
             return true;
         }
-    }
 
-    return false;
+        return false;
+    });
 }
 
 /// Attempts to load the vkms kernel module using modprobe.
@@ -135,10 +137,8 @@ DispSetup::DispSetup(const QString &instanceName)
         &DispSetup::writeEdidAndEnable,
     };
 
-    for (const auto &fn : funcs) {
-        if (!(this->*fn)()) {
-            return;
-        }
+    if (!std::ranges::all_of(funcs, [this](auto fn) { return (this->*fn)(); })) {
+        return;
     }
 
     // Write enabled=1 to register the device with the kernel

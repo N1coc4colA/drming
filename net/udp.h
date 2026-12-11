@@ -75,9 +75,9 @@ public:
     }
 
     /// Returns a pointer to the underlying QUdpSocket.
-    auto socket()
+    QUdpSocket &socket()
     {
-        return &m_socket;
+        return m_socket;
     }
 
     /// Clears all chunks from the internal jitter buffer.
@@ -504,7 +504,7 @@ private:
         }
 
         const auto size = widen<size_t>(data.size());
-        const auto sizing = narrow<Packets::Ordering>(size / innerSize + (size % innerSize ? 1 : 0));
+        const auto sizing = narrow<Packets::Ordering>(size / innerSize + ((size % innerSize) ? 1 : 0));
         const auto iv = generateIV();
         const auto ks_be = qToBigEndian(m_keyCount);
         const auto ts_be = qToBigEndian(m_ts);
@@ -698,7 +698,7 @@ public:
         static constexpr auto headerSize = sizeof(Packets::Timestamp) + sizeof(Packets::Ordering) * 2;
 
         const auto size = to_unsigned(data.size());
-        const auto sizing = narrow<Packets::Ordering>(size / innerSize + (size % innerSize ? 1 : 0));
+        const auto sizing = narrow<Packets::Ordering>(size / innerSize + ((size % innerSize) ? 1 : 0));
         const auto sizing_be = qToBigEndian(sizing);
 
         Packets::Ordering order = 0;

@@ -17,7 +17,7 @@ public:
         setAvailable(false);
     }
 
-    void setBrightness(float)
+    void setBrightness(float) override
     {}
 };
 

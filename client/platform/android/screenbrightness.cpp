@@ -9,7 +9,7 @@ ScreenBrightness::ScreenBrightness(QObject *parent)
 {
     setAvailable(true);
 
-    AndroidUi *ui = AndroidUi::instance();
+    const auto ui = AndroidUi::instance();
     updateBrightness(ui->brightness());
 
     connect(ui, &AndroidUi::brightnessChanged, this, [this](const float value) {

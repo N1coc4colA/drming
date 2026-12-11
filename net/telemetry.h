@@ -86,7 +86,7 @@ public:
     Snapshot takeSnapshot(const quint64 windowNs)
     {
         Snapshot s{};
-        if (windowNs <= 0) {
+        if (windowNs == 0) {
             return s;
         }
 

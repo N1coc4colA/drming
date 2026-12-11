@@ -535,14 +535,14 @@ class Writer
         requires FieldType::_is_field and FieldType::_is_variable
     static qsizetype estimateFieldSize(const FieldType &f)
     {
-        return sizeof(typename FieldType::size_type) + f.data.size();
+        return checked_cast<qsizetype>(sizeof(typename FieldType::size_type)) + f.data.size();
     }
 
     template<typename FieldType>
         requires FieldType::_is_field and (not FieldType::_is_variable)
     static qsizetype estimateFieldSize(const FieldType &)
     {
-        return sizeof(typename FieldType::data_type);
+        return checked_cast<qsizetype>(sizeof(typename FieldType::data_type));
     }
 
 public:
@@ -873,11 +873,13 @@ public:
     {
         m_disabled.insert(t);
     }
+
     /// Enables processing for the given packet type.
     void enable(const Type t)
     {
         m_disabled.erase(t);
     }
+
     /// Clears all packet wait and disable rules.
     void clearRules()
     {
@@ -1069,9 +1071,7 @@ public:
     {
         CTRACK;
 
-        if (outDroppedAny) {
-            outDroppedAny = false;
-        }
+        outDroppedAny = false;
 
         for (auto it = m_entries.begin(); it != m_entries.end(); ++it) {
             if (it->queue.isComplete()) {
@@ -1088,6 +1088,7 @@ public:
 
         return std::nullopt;
     }
+
     std::optional<QByteArray> pullComplete()
     {
         CTRACK;

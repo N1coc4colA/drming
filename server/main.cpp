@@ -20,16 +20,25 @@
 
 namespace {
 
-int sigFd[2] = { -1, -1 };
+std::array sigFd = { -1, -1 };
 
 /// Signal handler that writes a byte to the self-pipe to initiate shutdown.
 void requestShutdown(const int sig)
 {
     constexpr char byte = 1;
+    constexpr auto size = checked_cast<ssize_t>(sizeof(byte));
+
     // write() and signal() are async-signal-safe; qApp->quit() is not.
-    ::write(sigFd[0], &byte, sizeof(byte));
+    if (::write(sigFd[0], &byte, size) != size) {
+        if (std::signal(sig, SIG_ERR) == SIG_ERR) {
+            abort();
+        }
+    }
+
     // second Ctrl+C gets the default (hard) action
-    std::signal(sig, SIG_DFL);
+    if (std::signal(sig, SIG_DFL) == SIG_ERR) {
+        abort();
+    }
 }
 
 } // namespace
@@ -45,20 +54,24 @@ int main(int argc, char *argv[])
     QCoreApplication::setApplicationName("drming");
     QCoreApplication::setApplicationVersion("1.0");
 
-    if (::socketpair(AF_UNIX, SOCK_STREAM, 0, sigFd) != 0) {
+    if (::socketpair(AF_UNIX, SOCK_STREAM, 0, sigFd.data()) != 0) {
         return EXIT_FAILURE;
     }
 
     QSocketNotifier sigNotifier(sigFd[1], QSocketNotifier::Read);
     QObject::connect(&sigNotifier, &QSocketNotifier::activated, [&sigNotifier] {
-        char byte;
+        char byte = 0;
         (void)::read(sigFd[1], &byte, sizeof(byte));
         sigNotifier.setEnabled(false);
         QCoreApplication::quit();
     });
 
-    std::signal(SIGINT, requestShutdown);
-    std::signal(SIGTERM, requestShutdown); // needed by systemd / containers
+    if (std::signal(SIGINT, requestShutdown) == SIG_ERR) {
+        abort();
+    }
+    if (std::signal(SIGTERM, requestShutdown) == SIG_ERR) { // needed by systemd / containers
+        abort();
+    }
 
     switch (CommandParser().parseApp()) {
     case CommandParser::Failure:
@@ -130,7 +143,10 @@ int main(int argc, char *argv[])
 
     const auto ret_code = QCoreApplication::exec();
 
-    ctrack::result_print();
+    try {
+        ctrack::result_print();
+    } catch (const std::exception &) {
+    };
 
     return ret_code;
 }

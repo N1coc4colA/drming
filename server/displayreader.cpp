@@ -625,7 +625,7 @@ void DisplayReader::compositeWithCursor(
 
     QPainter painter(&output);
     painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
-    painter.drawImage(cursor.crtc_x, cursor.crtc_y, cursorImg);
+    painter.drawImage(narrow<int>(cursor.crtc_x), narrow<int>(cursor.crtc_y), cursorImg);
     painter.end();
 }
 
