@@ -446,6 +446,45 @@ jobs:
               fh.write(summary)
           PY
 
+      - name: Install Infer (Binary Release)
+        run: |
+          VERSION=1.3.0
+          curl -sSL "https://github.com/facebook/infer/releases/download/v$VERSION/infer-linux-x86_64-v$VERSION.tar.xz" \
+            | sudo tar -C /opt -xJ
+          sudo ln -s "/opt/infer-linux-x86_64-v$VERSION/bin/infer" /usr/local/bin/infer
+          infer --version
+
+      - name: Run Infer on client platforms
+        continue-on-error: true
+        run: |
+          echo "=== Running Infer on client-linux ==="
+          # Linux client (using filtered database)
+          infer run --compilation-database build/analysis/client-linux/compile_commands.json \
+            --no-progress-bar \
+            -o build/analysis/infer-client-linux || true
+
+          echo "=== Running Infer on client-android ==="
+          # Android client (using raw compile_commands.json, or filtered if available)
+          infer run --compilation-database build/client-android/compile_commands.json \
+            --no-progress-bar \
+            -o build/analysis/infer-client-android || true
+
+          # Merge reports
+          cat build/analysis/infer-client-linux/report.txt > build/analysis/infer-report-client-linux.txt || true
+          cat build/analysis/infer-client-android/report.txt > build/analysis/infer-report-client-android.txt || true
+
+      - name: Run Infer on server
+        continue-on-error: true
+        run: |
+          echo "=== Running Infer on server ==="
+          # Directly use the filtered database
+          infer run --compilation-database "build/analysis/server/compile_commands.json" \
+            --no-progress-bar \
+            -o "build/analysis/infer-server" || true
+          echo ""
+
+          cat build/analysis/infer-server/report.txt > build/analysis/infer-report-server.txt || true
+
       - name: Upload static analysis reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -454,4 +493,7 @@ jobs:
           path: |
             build/analysis/clang-tidy-report.txt
             build/analysis/cppcheck-report.txt
+            build/analysis/infer-report-client-linux.txt
+            build/analysis/infer-report-client-android.txt
+            build/analysis/infer-report-server.txt
           if-no-files-found: warn
